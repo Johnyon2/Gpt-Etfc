@@ -1,0 +1,1597 @@
+from pathlib import Path
+
+html = r'''<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!--
+  Developer README
+  ETFC Unified Combat Sports Ecosystem Prototype — single-file frontend demo.
+
+  How to connect a backend later:
+  1) Replace the mock `ApiService` methods in the <script> block with fetch() calls to your Node.js or Python API.
+  2) Keep the endpoint contracts stable:
+     - GET /api/command-center
+     - GET /api/fighters
+     - GET /api/medical/:fighterId
+     - GET /api/matches/suggestions?weightClass=...
+     - POST /api/scoring/submit
+     - POST /api/tickets/purchase
+     - POST /api/payments/initiate
+     - POST /api/purses/settle
+     - GET /api/ppv/access?ticketId=...
+  3) For offline-first support, preserve the Service Worker registration and use IndexedDB for queued mutations.
+  4) For real QR validation, generate signed, time-bound tokens server-side and verify on scan.
+  5) For real payments, create a callback/webhook to mark `paymentStatus = successful`, then grant PPV access.
+  6) For local hosting in Ethiopia, keep assets compressed, use adaptive bitrate for video, and cache static shell files aggressively.
+  7) This demo uses mock JSON and local state only; it is production-ready in structure, not in live integrations.
+  -->
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ETFC Unified Combat Sports Ecosystem Prototype</title>
+  <meta name="theme-color" content="#000000" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Urbanist:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Urbanist', 'Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            etfc: {
+              black: '#000000',
+              gold: '#D4AF37',
+              crimson: '#E63946',
+              panel: 'rgba(255,255,255,0.06)',
+              panel2: 'rgba(255,255,255,0.09)',
+              line: 'rgba(255,255,255,0.12)'
+            }
+          },
+          boxShadow: {
+            glow: '0 0 0 1px rgba(212,175,55,.25), 0 20px 60px rgba(0,0,0,.55)',
+            soft: '0 10px 40px rgba(0,0,0,.35)',
+          },
+          backdropBlur: {
+            xs: '2px'
+          },
+          animation: {
+            shimmer: 'shimmer 2s infinite linear',
+            pulseSoft: 'pulseSoft 2.5s infinite ease-in-out',
+          },
+          keyframes: {
+            shimmer: {
+              '0%': { backgroundPosition: '-200% 0' },
+              '100%': { backgroundPosition: '200% 0' }
+            },
+            pulseSoft: {
+              '0%,100%': { transform: 'scale(1)', opacity: '1' },
+              '50%': { transform: 'scale(1.01)', opacity: '.92' }
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    :root{
+      color-scheme: dark;
+      --bg:#050505;
+      --panel:rgba(255,255,255,.06);
+      --panel2:rgba(255,255,255,.08);
+      --line:rgba(255,255,255,.10);
+      --gold:#D4AF37;
+      --crimson:#E63946;
+    }
+    html, body { height: 100%; background: radial-gradient(circle at top, rgba(212,175,55,.08), transparent 28%), linear-gradient(180deg, #080808 0%, #000 35%, #050505 100%); }
+    body { font-family: 'Urbanist', 'Inter', system-ui, sans-serif; }
+    .glass { background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.04)); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,.10); }
+    .glass-strong { background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.06)); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); border: 1px solid rgba(255,255,255,.14); }
+    .grid-dots {
+      background-image:
+        radial-gradient(rgba(255,255,255,.05) 1px, transparent 1px);
+      background-size: 18px 18px;
+    }
+    .hero-glow {
+      box-shadow: 0 0 0 1px rgba(212,175,55,.20), 0 0 100px rgba(212,175,55,.10);
+    }
+    .tab-active {
+      background: linear-gradient(135deg, rgba(212,175,55,.22), rgba(230,57,70,.12));
+      border-color: rgba(212,175,55,.45) !important;
+      box-shadow: 0 0 0 1px rgba(212,175,55,.25), 0 12px 30px rgba(0,0,0,.3);
+      color: white;
+    }
+    .fade-in { animation: fadeIn .35s ease-out both; }
+    @keyframes fadeIn { from{ opacity:0; transform: translateY(6px);} to{opacity:1; transform:none;} }
+    .scrollbar-thin::-webkit-scrollbar { height: 8px; width: 8px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(255,255,255,.18); border-radius: 999px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+    .qr {
+      image-rendering: pixelated;
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 18px;
+      background: white;
+    }
+    .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .module-card:hover { transform: translateY(-2px); transition: .2s ease; }
+  </style>
+</head>
+<body class="text-white">
+  <div class="min-h-screen relative overflow-hidden">
+    <div class="absolute inset-0 grid-dots opacity-35 pointer-events-none"></div>
+    <div class="absolute -top-24 -right-24 w-96 h-96 rounded-full blur-3xl opacity-20" style="background: radial-gradient(circle, rgba(212,175,55,.5), transparent 60%);"></div>
+    <div class="absolute top-1/3 -left-24 w-80 h-80 rounded-full blur-3xl opacity-10" style="background: radial-gradient(circle, rgba(230,57,70,.9), transparent 60%);"></div>
+
+    <header class="sticky top-0 z-40 border-b border-white/10 bg-black/70 backdrop-blur-xl">
+      <div class="max-w-[1600px] mx-auto px-4 md:px-6 py-4">
+        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div class="flex items-center gap-4">
+            <div class="w-12 h-12 rounded-2xl glass-strong flex items-center justify-center hero-glow shrink-0">
+              <div class="w-7 h-7 rounded-full border-2 border-etfc-gold flex items-center justify-center">
+                <div class="w-2.5 h-2.5 rounded-full bg-etfc-crimson"></div>
+              </div>
+            </div>
+            <div>
+              <div class="flex items-center gap-3">
+                <h1 class="text-xl md:text-2xl font-black tracking-tight">ETFC Unified Combat Sports Ecosystem</h1>
+                <span class="hidden md:inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold tracking-[0.22em] uppercase bg-white/10 border border-white/10 text-white/75">Prototype · 2026 Edition</span>
+              </div>
+              <p class="text-white/60 text-sm md:text-base">Dark Sport Luxury command interface for officials, fighters, fans, and finance.</p>
+            </div>
+          </div>
+
+          <div class="flex flex-col md:flex-row gap-3 md:items-center">
+            <div class="glass rounded-2xl px-4 py-3 flex items-center gap-3">
+              <div class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></div>
+              <div>
+                <div class="text-[11px] uppercase tracking-[0.24em] text-white/45">System Status</div>
+                <div class="font-semibold text-sm" id="systemStatus">All modules online</div>
+              </div>
+            </div>
+            <div class="glass rounded-2xl px-4 py-3 flex items-center gap-3">
+              <div class="text-white/45 text-[11px] uppercase tracking-[0.24em]">Active Event</div>
+              <select id="eventSelect" class="bg-transparent outline-none text-sm font-semibold">
+              </select>
+            </div>
+            <button id="openPaymentBtn" class="px-5 py-3 rounded-2xl bg-gradient-to-r from-etfc-gold to-yellow-500 text-black font-extrabold shadow-glow hover:brightness-110 active:scale-[0.99] transition">
+              Open Payment Hub
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-[1600px] mx-auto px-4 md:px-6 py-6 md:py-8">
+      <section class="grid lg:grid-cols-[1.35fr_0.85fr] gap-6 mb-6">
+        <div class="glass-strong rounded-[28px] p-5 md:p-7 relative overflow-hidden">
+          <div class="absolute inset-0 opacity-40 pointer-events-none" style="background: radial-gradient(circle at 20% 30%, rgba(212,175,55,.15), transparent 35%), radial-gradient(circle at 80% 10%, rgba(230,57,70,.11), transparent 28%);"></div>
+          <div class="relative">
+            <div class="flex flex-wrap items-center gap-3 mb-4">
+              <span class="px-3 py-1 rounded-full bg-etfc-gold/15 border border-etfc-gold/30 text-etfc-gold text-xs font-bold uppercase tracking-[0.2em]">Live Operations</span>
+              <span class="px-3 py-1 rounded-full bg-white/8 border border-white/10 text-white/70 text-xs font-semibold">Low-bandwidth · Offline-first · Ethiopian hosting ready</span>
+            </div>
+            <div class="grid md:grid-cols-3 gap-4">
+              <div class="md:col-span-2">
+                <h2 class="text-3xl md:text-5xl font-black tracking-tight leading-tight">
+                  High-stakes combat sports control room, built for <span class="text-etfc-gold">ETFC</span>.
+                </h2>
+                <p class="mt-4 text-white/70 max-w-3xl text-base md:text-lg leading-relaxed">
+                  A unified frontend prototype with command analytics, fighter medical vault, digital scoring, AI matchmaking, QR ticketing, PPV, purse settlement, and Ethiopian payment flows.
+                </p>
+                <div class="mt-6 flex flex-wrap gap-3">
+                  <button class="jumpToModule px-4 py-3 rounded-2xl bg-white/8 border border-white/10 hover:border-etfc-gold/40 transition" data-target="command">Command Center</button>
+                  <button class="jumpToModule px-4 py-3 rounded-2xl bg-white/8 border border-white/10 hover:border-etfc-gold/40 transition" data-target="medical">Medical Vault</button>
+                  <button class="jumpToModule px-4 py-3 rounded-2xl bg-white/8 border border-white/10 hover:border-etfc-gold/40 transition" data-target="stream">PPV Stream</button>
+                </div>
+              </div>
+              <div class="glass rounded-[24px] p-4 border border-white/10">
+                <div class="text-[11px] uppercase tracking-[0.22em] text-white/45">Event KPI Snapshot</div>
+                <div class="grid grid-cols-2 gap-3 mt-4">
+                  <div class="rounded-2xl bg-black/30 p-4 border border-white/8">
+                    <div class="text-white/45 text-xs">Tickets Scanned</div>
+                    <div class="text-3xl font-black mt-1" id="ticketsScanned">0</div>
+                  </div>
+                  <div class="rounded-2xl bg-black/30 p-4 border border-white/8">
+                    <div class="text-white/45 text-xs">Cleared Fighters</div>
+                    <div class="text-3xl font-black mt-1" id="clearedFighters">0</div>
+                  </div>
+                  <div class="rounded-2xl bg-black/30 p-4 border border-white/8">
+                    <div class="text-white/45 text-xs">Live Judges</div>
+                    <div class="text-3xl font-black mt-1" id="liveJudges">0</div>
+                  </div>
+                  <div class="rounded-2xl bg-black/30 p-4 border border-white/8">
+                    <div class="text-white/45 text-xs">PPV Access</div>
+                    <div class="text-3xl font-black mt-1" id="ppvAccessCount">0</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="glass rounded-[28px] p-5 md:p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <div class="text-[11px] uppercase tracking-[0.22em] text-white/45">Real-time feed</div>
+              <h3 class="text-xl font-extrabold">Command Log</h3>
+            </div>
+            <button id="simulateBtn" class="px-3 py-2 rounded-xl bg-white/8 border border-white/10 text-sm hover:border-etfc-gold/40">Simulate Event</button>
+          </div>
+          <div id="activityFeed" class="space-y-3 max-h-[260px] overflow-auto scrollbar-thin pr-2"></div>
+        </aside>
+      </section>
+
+      <nav class="sticky top-[92px] z-30 mb-6">
+        <div class="glass-strong rounded-[24px] p-2 overflow-x-auto scrollbar-thin">
+          <div class="flex gap-2 min-w-max">
+            <button class="navTab tab-active" data-tab="command">Command Center</button>
+            <button class="navTab" data-tab="medical">Medical Vault</button>
+            <button class="navTab" data-tab="scoring">Digital Scoring</button>
+            <button class="navTab" data-tab="matchmaking">AI Matchmaking</button>
+            <button class="navTab" data-tab="ticketing">Smart Ticketing</button>
+            <button class="navTab" data-tab="stream">Live Stream (PPV)</button>
+            <button class="navTab" data-tab="purse">Smart Purse Settlement</button>
+            <button class="navTab" data-tab="payment">Local Payment Hub</button>
+          </div>
+        </div>
+      </nav>
+
+      <section id="tab-command" class="tabPane fade-in">
+        <div class="grid xl:grid-cols-[1.15fr_0.85fr] gap-6">
+          <div class="glass-strong rounded-[28px] p-5 md:p-6">
+            <div class="flex items-center justify-between gap-4 mb-5">
+              <div>
+                <div class="text-[11px] uppercase tracking-[0.22em] text-white/45">Module 1</div>
+                <h3 class="text-2xl font-black">Command Center</h3>
+              </div>
+              <div class="flex items-center gap-2 text-sm text-white/65">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                Live arena analytics and heatmaps
+              </div>
+            </div>
+            <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+              <div class="module-card rounded-3xl glass p-4 border border-white/10">
+                <div class="flex items-center justify-between">
+                  <div class="text-white/50 text-sm">Fighters Checked In</div>
+                  <div class="text-etfc-gold text-xs font-bold uppercase">Live</div>
+                </div>
+                <div class="mt-3 flex items-end gap-3">
+                  <div class="text-4xl font-black" id="fightersCheckedIn">12</div>
+                  <div class="text-emerald-400 text-sm font-semibold pb-1">+2 today</div>
+                </div>
+                <div class="mt-4 h-2 rounded-full bg-white/8 overflow-hidden">
+                  <div id="fightersBar" class="h-full rounded-full bg-gradient-to-r from-etfc-gold to-etfc-crimson w-[68%]"></div>
+                </div>
+              </div>
+              <div class="module-card rounded-3xl glass p-4 border border-white/10">
+                <div class="flex items-center justify-between">
+                  <div class="text-white/50 text-sm">Tickets Scanned</div>
+                  <div class="text-etfc-gold text-xs font-bold uppercase">Gate</div>
+                </div>
+                <div class="mt-3 flex items-end gap-3">
+                  <div class="text-4xl font-black" id="ticketsScannedLarge">3,842</div>
+                  <div class="text-amber-300 text-sm font-semibold pb-1">78% venue load</div>
+                </div>
+                <div class="mt-4 h-2 rounded-full bg-white/8 overflow-hidden">
+                  <div id="ticketBar" class="h-full rounded-full bg-gradient-to-r from-white to-etfc-gold w-[78%]"></div>
+                </div>
+              </div>
+              <div class="module-card rounded-3xl glass p-4 border border-white/10">
+                <div class="flex items-center justify-between">
+                  <div class="text-white/50 text-sm">Medical Flags</div>
+                  <div class="text-etfc-crimson text-xs font-bold uppercase">Risk</div>
+                </div>
+                <div class="mt-3 flex items-end gap-3">
+                  <div class="text-4xl font-black" id="medicalFlags">2</div>
+                  <div class="text-white/50 text-sm pb-1">pending review</div>
+                </div>
+                <div class="mt-4 h-2 rounded-full bg-white/8 overflow-hidden">
+                  <div id="medicalBar" class="h-full rounded-full bg-gradient-to-r from-etfc-crimson to-orange-400 w-[24%]"></div>
+                </div>
+              </div>
+
+              <div class="module-card rounded-3xl glass p-4 border border-white/10">
+                <div class="flex items-center justify-between">
+                  <div class="text-white/50 text-sm">Active Bouts</div>
+                  <div class="text-white/50 text-xs uppercase">Card</div>
+                </div>
+                <div class="mt-3 text-4xl font-black" id="activeBouts">3 / 8</div>
+                <div class="mt-2 text-white/55 text-sm">Round submissions streaming</div>
+              </div>
+              <div class="module-card rounded-3xl glass p-4 border border-white/10">
+                <div class="flex items-center justify-between">
+                  <div class="text-white/50 text-sm">Purse Status</div>
+                  <div class="text-emerald-300 text-xs uppercase font-bold">Financial</div>
+                </div>
+                <div class="mt-3 text-2xl font-black" id="purseStatus">Settled / Pending</div>
+                <div class="mt-2 text-white/55 text-sm">3 payouts queued</div>
+              </div>
+              <div class="module-card rounded-3xl glass p-4 border border-white/10">
+                <div class="flex items-center justify-between">
+                  <div class="text-white/50 text-sm">Regional Nodes</div>
+                  <div class="text-white/50 text-xs uppercase">12</div>
+                </div>
+                <div class="mt-3 text-4xl font-black">12</div>
+                <div class="mt-2 text-white/55 text-sm">Addis, Hawassa, Bahir Dar, Dire Dawa...</div>
+              </div>
+            </div>
+
+            <div class="grid lg:grid-cols-[0.95fr_1.05fr] gap-4 mt-5">
+              <div class="rounded-3xl glass p-4 border border-white/10">
+                <div class="flex items-center justify-between mb-3">
+                  <div class="font-bold">Ethiopia Arena Heatmap</div>
+                  <div class="text-white/45 text-sm">Operational intensity</div>
+                </div>
+                <div class="relative h-[330px] rounded-3xl overflow-hidden bg-black/35 border border-white/8">
+                  <svg viewBox="0 0 900 520" class="w-full h-full">
+                    <defs>
+                      <linearGradient id="mapGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#D4AF37" stop-opacity=".45"/>
+                        <stop offset="100%" stop-color="#E63946" stop-opacity=".28"/>
+                      </linearGradient>
+                      <filter id="blurGlow">
+                        <feGaussianBlur stdDeviation="10" result="blur"/>
+                        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                      </filter>
+                    </defs>
+                    <path d="M301 52 L442 84 L508 168 L487 255 L553 349 L453 415 L338 387 L267 300 L200 217 L210 129 Z" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.18)" stroke-width="2"/>
+                    <path d="M328 86 L390 112 L433 160 L417 215 L458 280 L395 329 L325 314 L289 251 L256 181 L267 126 Z" fill="rgba(212,175,55,0.16)" stroke="rgba(212,175,55,0.35)" stroke-width="2"/>
+                    <circle cx="389" cy="168" r="60" fill="url(#mapGrad)" filter="url(#blurGlow)" opacity=".55"/>
+                    <circle cx="456" cy="270" r="44" fill="url(#mapGrad)" filter="url(#blurGlow)" opacity=".35"/>
+                    <circle cx="320" cy="245" r="50" fill="url(#mapGrad)" filter="url(#blurGlow)" opacity=".4"/>
+                    <circle cx="524" cy="181" r="34" fill="url(#mapGrad)" filter="url(#blurGlow)" opacity=".33"/>
+                    <g fill="#fff" font-size="22" font-weight="700">
+                      <text x="295" y="70">Addis</text>
+                      <text x="370" y="110">Amhara</text>
+                      <text x="455" y="165">Oromia</text>
+                      <text x="244" y="205">SNNPR</text>
+                      <text x="515" y="214">Dire</text>
+                    </g>
+                    <g fill="#D4AF37" font-size="16" font-weight="700">
+                      <circle cx="389" cy="168" r="7"></circle>
+                      <circle cx="456" cy="270" r="7"></circle>
+                      <circle cx="320" cy="245" r="7"></circle>
+                      <circle cx="524" cy="181" r="7"></circle>
+                    </g>
+                  </svg>
+                </div>
+              </div>
+
+              <div class="rounded-3xl glass p-4 border border-white/10">
+                <div class="flex items-center justify-between mb-3">
+                  <div class="font-bold">Live Activity Feed</div>
+                  <div class="text-white/45 text-sm">Auto-updating</div>
+                </div>
+                <div class="space-y-3 max-h-[330px] overflow-auto pr-1 scrollbar-thin">
+                  <div class="flex gap-3 p-3 rounded-2xl bg-black/30 border border-white/8">
+                    <div class="w-2 h-2 rounded-full bg-emerald-400 mt-2"></div>
+                    <div><div class="text-sm font-semibold">Gate 3 — Ticket Accepted</div><div class="text-xs text-white/45">14:32:07 · Section B</div></div>
+                  </div>
+                  <div class="flex gap-3 p-3 rounded-2xl bg-black/30 border border-white/8">
+                    <div class="w-2 h-2 rounded-full bg-etfc-gold mt-2"></div>
+                    <div><div class="text-sm font-semibold">Judge Tablet 2 — Round 2 score submitted</div><div class="text-xs text-white/45">14:29:44 · Bout 3</div></div>
+                  </div>
+                  <div class="flex gap-3 p-3 rounded-2xl bg-black/30 border border-white/8">
+                    <div class="w-2 h-2 rounded-full bg-etfc-crimson mt-2"></div>
+                    <div><div class="text-sm font-semibold">Medical Vault — Neurological renewal due in 14 days</div><div class="text-xs text-white/45">14:21:18 · Dawit Bekele</div></div>
+                  </div>
+                  <div class="flex gap-3 p-3 rounded-2xl bg-black/30 border border-white/8">
+                    <div class="w-2 h-2 rounded-full bg-sky-400 mt-2"></div>
+                    <div><div class="text-sm font-semibold">PPV callback — payment verified, access granted</div><div class="text-xs text-white/45">14:16:52 · Ticket #PPV-4421</div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="glass-strong rounded-[28px] p-5 md:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <div class="text-[11px] uppercase tracking-[0.22em] text-white/45">Offline-first</div>
+                <h3 class="text-2xl font-black">Sync & Hosting Readiness</h3>
+              </div>
+              <button id="toggleOnline" class="px-3 py-2 rounded-xl bg-white/8 border border-white/10 text-sm">Online Mode</button>
+            </div>
+            <div class="space-y-4">
+              <div class="rounded-3xl glass p-4 border border-white/10">
+                <div class="flex justify-between text-sm">
+                  <span class="text-white/55">Queued offline actions</span>
+                  <span class="font-semibold" id="queuedActions">2</span>
+                </div>
+                <div class="mt-3 h-2 rounded-full bg-white/8 overflow-hidden">
+                  <div class="h-full rounded-full bg-gradient-to-r from-etfc-gold to-etfc-crimson w-[28%]"></div>
+                </div>
+              </div>
+              <div class="rounded-3xl glass p-4 border border-white/10">
+                <div class="flex justify-between text-sm">
+                  <span class="text-white/55">Local cache age</span>
+                  <span class="font-semibold" id="cacheAge">11 min</span>
+                </div>
+                <div class="mt-3 text-white/65 text-sm leading-relaxed">
+                  Service Worker caches the shell, mock APIs, and critical assets for low-bandwidth operation in Ethiopia.
+                </div>
+              </div>
+              <div class="rounded-3xl glass p-4 border border-white/10">
+                <div class="flex justify-between text-sm">
+                  <span class="text-white/55">Deployment profile</span>
+                  <span class="font-semibold text-emerald-300">Ethiopia-friendly</span>
+                </div>
+                <ul class="mt-3 space-y-2 text-sm text-white/70">
+                  <li>• Compressed UI, no heavy dependencies beyond CDN Tailwind</li>
+                  <li>• Mock APIs structured for Node.js / Python backends</li>
+                  <li>• Callback hooks for payment success and PPV unlocks</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-medical" class="tabPane hidden fade-in">
+        <div class="grid xl:grid-cols-[0.92fr_1.08fr] gap-6">
+          <div class="glass-strong rounded-[28px] p-5 md:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <div class="text-[11px] uppercase tracking-[0.22em] text-white/45">Module 2</div>
+                <h3 class="text-2xl font-black">Combatant & Medical Vault</h3>
+              </div>
+              <div class="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-emerald-300 text-xs font-bold uppercase">Cleared</div>
+            </div>
+            <div class="rounded-[28px] p-5 border border-white/10 bg-black/30">
+              <div class="flex gap-4">
+                <div class="w-24 h-28 rounded-3xl bg-gradient-to-b from-white/15 to-white/5 border border-white/10 flex items-center justify-center text-white/30 font-bold text-xs text-center px-2">Fighter Photo</div>
+                <div class="flex-1">
+                  <div class="flex items-start justify-between gap-3">
+                    <div>
+                      <h4 class="text-2xl font-black" id="fighterName">Dawit Bekele</h4>
+                      <p class="text-white/55" id="fighterMeta">Bantamweight · Age 24 · Addis Ababa</p>
+                    </div>
+                    <div class="px-3 py-2 rounded-2xl bg-emerald-500/15 border border-emerald-500/25 text-emerald-300 font-bold text-sm">CLEARED TO COMPETE</div>
+                  </div>
+                  <div class="mt-4 space-y-3">
+                    <div class="flex justify-between text-sm"><span>Pre-Fight Medical Exam</span><span class="text-emerald-300">✓</span></div>
+                    <div class="flex justify-between text-sm"><span>Blood Tests — CBC & HIV</span><span class="text-emerald-300">✓</span></div>
+                    <div class="flex justify-between text-sm"><span>Eye Examination</span><span class="text-emerald-300">✓</span></div>
+                    <div class="flex justify-between text-sm"><span>Neurological Screen</span><span class="text-amber-300">Due in 14 days</span></div>
+                    <div class="flex justify-between text-sm"><span>Suspension Check</span><span class="text-emerald-300">47 days since last bout</span></div>
+                  </div>
+                </div>
+              </div>
+              <div class="mt-5 rounded-3xl bg-white/5 border border-white/10 p-4">
+                <div class="text-sm text-white/55 mb-2">Competition History</div>
+                <div id="historyTimeline" class="flex gap-2 overflow-x-auto scrollbar-thin"></div>
+              </div>
+            </div>
+            <div class="mt-5 grid grid-cols-2 gap-4">
+              <button class="medicalToggle rounded-2xl bg-white/8 border border-white/10 p-4 text-left" data-fighter="Dawit Bekele">
+                <div class="font-bold">Dawit Bekele</div>
+                <div class="text-xs text-white/50">Green clearance</div>
+              </button>
+              <button class="medicalToggle rounded-2xl bg-white/8 border border-white/10 p-4 text-left" data-fighter="Mekdes Haile">
+                <div class="font-bold">Mekdes Haile</div>
+                <div class="text-xs text-white/50">Pending neuro renewal</div>
+              </button>
+              <button class="medicalToggle rounded-2xl bg-white/8 border border-white/10 p-4 text-left" data-fighter="Solomon Tesfaye">
+                <div class="font-bold">Solomon Tesfaye</div>
+                <div class="text-xs text-white/50">Suspension expired</div>
+              </button>
+              <button class="medicalToggle rounded-2xl bg-white/8 border border-white/10 p-4 text-left" data-fighter="Alemnesh Tadesse">
+                <div class="font-bold">Alemnesh Tadesse</div>
+                <div class="text-xs text-white/50">Post-fight hold active</div>
+              </button>
+            </div>
+          </div>
+          <div class="glass-strong rounded-[28px] p-5 md:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <div class="text-[11px] uppercase tracking-[0.22em] text-white/45">Backend-ready JSON</div>
+                <h3 class="text-2xl font-black">Medical Vault Data Flow</h3>
+              </div>
+              <button id="refreshMedical" class="px-3 py-2 rounded-xl bg-white/8 border border-white/10 text-sm">Refresh</button>
+            </div>
+            <pre id="medicalJson" class="rounded-[24px] bg-black/50 border border-white/10 p-4 overflow-auto max-h-[580px] text-xs md:text-sm leading-6 whitespace-pre-wrap"></pre>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-scoring" class="tabPane hidden fade-in">
+        <div class="grid xl:grid-cols-[1.05fr_0.95fr] gap-6">
+          <div class="glass-strong rounded-[28px] p-5 md:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <div class="text-[11px] uppercase tracking-[0.22em] text-white/45">Module 5</div>
+                <h3 class="text-2xl font-black">Digital Scoring Tablet</h3>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span class="text-sm text-white/65">Latency: <span id="latencyDisplay" class="font-bold text-white">0.34s</span></span>
+              </div>
+            </div>
+            <div class="grid md:grid-cols-2 gap-4">
+              <div class="rounded-[28px] bg-black/35 border border-white/10 p-4">
+                <div class="text-white/50 text-sm">Judge A</div>
+                <div class="text-xl font-black mt-1">Abebe Girma</div>
+                <div class="mt-4 space-y-3">
+                  <div class="scoreRow" data-fighter="A" data-stat="striking">
+                    <div class="flex justify-between text-sm mb-1"><span>Effective Striking</span><span id="A_striking">8</span></div>
+                    <input type="range" min="1" max="10" value="8" class="w-full accent-yellow-400 scoreSlider" />
+                  </div>
+                  <div class="scoreRow" data-fighter="A" data-stat="grappling">
+                    <div class="flex justify-between text-sm mb-1"><span>Effective Grappling</span><span id="A_grappling">7</span></div>
+                    <input type="range" min="1" max="10" value="7" class="w-full accent-yellow-400 scoreSlider" />
+                  </div>
+                  <div class="scoreRow" data-fighter="A" data-stat="control">
+                    <div class="flex justify-between text-sm mb-1"><span>Aggression & Cage Control</span><span id="A_control">8</span></div>
+                    <input type="range" min="1" max="10" value="8" class="w-full accent-yellow-400 scoreSlider" />
+                  </div>
+                </div>
+              </div>
+              <div class="rounded-[28px] bg-black/35 border border-white/10 p-4">
+                <div class="text-white/50 text-sm">Judge B</div>
+                <div class="text-xl font-black mt-1">Solomon Tesfaye</div>
+                <div class="mt-4 space-y-3">
+                  <div class="scoreRow" data-fighter="B" data-stat="striking">
+                    <div class="flex justify-between text-sm mb-1"><span>Effective Striking</span><span id="B_striking">7</span></div>
+                    <input type="range" min="1" max="10" value="7" class="w-full accent-red-400 scoreSlider" />
+                  </div>
+                  <div class="scoreRow" data-fighter="B" data-stat="grappling">
+                    <div class="flex justify-between text-sm mb-1"><span>Effective Grappling</span><span id="B_grappling">8</span></div>
+                    <input type="range" min="1" max="10" value="8" class="w-full accent-red-400 scoreSlider" />
+                  </div>
+                  <div class="scoreRow" data-fighter="B" data-stat="control">
+                    <div class="flex justify-between text-sm mb-1"><span>Aggression & Cage Control</span><span id="B_control">7</span></div>
+                    <input type="range" min="1" max="10" value="7" class="w-full accent-red-400 scoreSlider" />
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="mt-5 grid md:grid-cols-[1fr_auto] gap-4 items-center">
+              <div class="rounded-3xl glass p-4 border border-white/10">
+                <div class="text-sm text-white/55">Auto-calculated round status</div>
+                <div class="mt-2 text-2xl font-black" id="roundDecision">10-9 to Fighter A</div>
+                <div class="text-sm text-white/55 mt-1">Scores encrypt, time-stamp, and transmit in under 1 second.</div>
+              </div>
+              <button id="submitScoreBtn" class="px-5 py-4 rounded-3xl bg-gradient-to-r from-etfc-gold to-yellow-500 text-black font-black shadow-glow">Submit Round 2 Score</button>
+            </div>
+            <div id="scoreToast" class="mt-4 hidden rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-4 text-emerald-200">Score submitted. Broadcast feed updated in 0.8s.</div>
+          </div>
+          <div class="glass-strong rounded-[28px] p-5 md:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <div class="text-[11px] uppercase tracking-[0.22em] text-white/45">Streaming input</div>
+                <h3 class="text-2xl font-black">Judge Feed & API Payload</h3>
+              </div>
+              <span class="px-3 py-1 rounded-full bg-white/8 border border-white/10 text-xs text-white/65">kiosk-mode mock</span>
+            </div>
+            <div class="rounded-[28px] overflow-hidden border border-white/10 bg-black/55">
+              <div class="aspect-video relative bg-gradient-to-br from-black via-zinc-900 to-black">
+                <div class="absolute inset-0 flex items-center justify-center">
+                  <div class="w-24 h-24 rounded-full border border-white/15 flex items-center justify-center animate-pulseSoft">
+                    <div class="w-6 h-6 rounded-full bg-etfc-crimson"></div>
+                  </div>
+                </div>
+                <div class="absolute top-3 left-3 text-xs font-bold uppercase tracking-[0.24em] bg-black/50 px-2.5 py-1.5 rounded-full border border-white/10">Round 2 · 0:23 remaining</div>
+                <div class="absolute bottom-3 left-3 right-3 flex items-center justify-between text-xs text-white/70">
+                  <span>Encrypted transmission queue</span>
+                  <span id="queuedPackets">1 packet</span>
+                </div>
+              </div>
+            </div>
+            <pre id="scoreJson" class="mt-4 rounded-[24px] bg-black/50 border border-white/10 p-4 overflow-auto max-h-[290px] text-xs leading-6 whitespace-pre-wrap"></pre>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-matchmaking" class="tabPane hidden fade-in">
+        <div class="grid xl:grid-cols-[0.95fr_1.05fr] gap-6">
+          <div class="glass-strong rounded-[28px] p-5 md:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <div class="text-[11px] uppercase tracking-[0.22em] text-white/45">Module 3</div>
+                <h3 class="text-2xl font-black">AI Matchmaking</h3>
+              </div>
+              <div class="text-xs text-white/55">Drag fighters into the bout cards</div>
+            </div>
+            <div class="grid md:grid-cols-2 gap-4">
+              <div class="rounded-3xl glass p-4 border border-white/10">
+                <div class="font-bold mb-3">Available Fighters</div>
+                <div id="fighterPool" class="space-y-3"></div>
+              </div>
+              <div class="rounded-3xl glass p-4 border border-white/10">
+                <div class="font-bold mb-3">Bout Card</div>
+                <div id="boutSlots" class="space-y-3"></div>
+              </div>
+            </div>
+            <div class="mt-5 flex gap-3">
+              <button id="generateMatches" class="px-4 py-3 rounded-2xl bg-white/8 border border-white/10 hover:border-etfc-gold/40">Generate Suggestions</button>
+              <button id="clearMatches" class="px-4 py-3 rounded-2xl bg-white/8 border border-white/10 hover:border-etfc-gold/40">Reset Card</button>
+            </div>
+          </div>
+          <div class="glass-strong rounded-[28px] p-5 md:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <div class="text-[11px] uppercase tracking-[0.22em] text-white/45">Glicko-2 logic</div>
+                <h3 class="text-2xl font-black">Suggestion Engine</h3>
+              </div>
+              <span class="px-3 py-1 rounded-full bg-etfc-gold/15 border border-etfc-gold/25 text-etfc-gold text-xs font-bold uppercase">Safety-first</span>
+            </div>
+            <div id="matchSuggestions" class="space-y-4"></div>
+            <pre id="matchJson" class="mt-5 rounded-[24px] bg-black/50 border border-white/10 p-4 overflow-auto max-h-[220px] text-xs leading-6 whitespace-pre-wrap"></pre>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-ticketing" class="tabPane hidden fade-in">
+        <div class="grid xl:grid-cols-[0.92fr_1.08fr] gap-6">
+          <div class="glass-strong rounded-[28px] p-5 md:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <div class="text-[11px] uppercase tracking-[0.22em] text-white/45">Module 4</div>
+                <h3 class="text-2xl font-black">Smart Ticketing</h3>
+              </div>
+              <div class="text-xs text-white/55">Fraud-proof entry with dynamic QR</div>
+            </div>
+            <div class="rounded-[28px] bg-black/35 border border-white/10 p-4">
+              <div class="flex items-center justify-between">
+                <div>
+                  <div class="text-white/50 text-sm">ETFC Fight Night 3</div>
+                  <div class="text-xl font-black">Millennium Hall · Section B · Row 12 · Seat 7</div>
+                </div>
+                <div class="px-3 py-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 text-emerald-300 text-xs font-bold">VALID</div>
+              </div>
+              <div class="mt-4 rounded-[24px] p-3 bg-white">
+                <img id="ticketQr" class="qr" alt="Dynamic QR code ticket"/>
+              </div>
+              <div class="mt-4 flex items-center justify-between text-sm">
+                <span class="text-white/55">Refresh in</span>
+                <span id="qrTimer" class="font-bold">60s</span>
+              </div>
+              <div class="mt-3 h-2 rounded-full bg-white/8 overflow-hidden">
+                <div id="qrBar" class="h-full rounded-full bg-gradient-to-r from-etfc-gold to-etfc-crimson w-full"></div>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-4 mt-5">
+              <button id="scanTicketBtn" class="px-4 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-emerald-400 text-black font-black">Scan Ticket</button>
+              <button id="regenQrBtn" class="px-4 py-3 rounded-2xl bg-white/8 border border-white/10">Regenerate QR</button>
+            </div>
+          </div>
+          <div class="glass-strong rounded-[28px] p-5 md:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <div class="text-[11px] uppercase tracking-[0.22em] text-white/45">Gate operations</div>
+                <h3 class="text-2xl font-black">Access Control Dashboard</h3>
+              </div>
+              <div class="text-sm text-white/55">Live capacity monitoring</div>
+            </div>
+            <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="rounded-2xl glass p-4 border border-white/10"><div class="text-xs text-white/45">Gate 1</div><div class="text-2xl font-black mt-1">92%</div></div>
+              <div class="rounded-2xl glass p-4 border border-white/10"><div class="text-xs text-white/45">Gate 2</div><div class="text-2xl font-black mt-1">85%</div></div>
+              <div class="rounded-2xl glass p-4 border border-white/10"><div class="text-xs text-white/45">Gate 3</div><div class="text-2xl font-black mt-1 text-amber-300">77%</div></div>
+              <div class="rounded-2xl glass p-4 border border-white/10"><div class="text-xs text-white/45">Gate 4</div><div class="text-2xl font-black mt-1">64%</div></div>
+            </div>
+            <pre id="ticketJson" class="mt-5 rounded-[24px] bg-black/50 border border-white/10 p-4 overflow-auto max-h-[380px] text-xs leading-6 whitespace-pre-wrap"></pre>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-stream" class="tabPane hidden fade-in">
+        <div class="grid xl:grid-cols-[1.2fr_0.8fr] gap-6">
+          <div class="glass-strong rounded-[28px] p-5 md:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <div class="text-[11px] uppercase tracking-[0.22em] text-white/45">Module 6</div>
+                <h3 class="text-2xl font-black">Live Stream (PPV)</h3>
+              </div>
+              <div class="flex items-center gap-2 text-sm text-white/60">
+                <span class="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse"></span> Live
+              </div>
+            </div>
+            <div class="rounded-[30px] overflow-hidden border border-white/10 bg-black/60">
+              <div class="aspect-video relative">
+                <div class="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(212,175,55,.18),transparent_28%),radial-gradient(circle_at_70%_80%,rgba(230,57,70,.14),transparent_30%),linear-gradient(135deg,#050505,#111)]"></div>
+                <div class="absolute inset-0 flex flex-col justify-between p-4 md:p-6">
+                  <div class="flex items-center justify-between">
+                    <div class="px-3 py-1 rounded-full bg-black/55 border border-white/10 text-xs font-bold tracking-[0.18em] uppercase">LIVE · ETFC Fight Night 4</div>
+                    <div class="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-emerald-200 text-xs font-bold">1080p adaptive</div>
+                  </div>
+                  <div class="grid md:grid-cols-[1fr_auto] gap-4 items-end">
+                    <div>
+                      <div class="text-4xl md:text-6xl font-black tracking-tight">Round 3</div>
+                      <div class="text-white/70 mt-2 max-w-xl">Fighter A 47 significant strikes · Fighter B 31 significant strikes · fan voting is live between rounds.</div>
+                    </div>
+                    <div class="glass rounded-[24px] p-4 border border-white/10 min-w-[220px]">
+                      <div class="text-white/55 text-xs uppercase tracking-[0.2em]">Fan Vote</div>
+                      <div class="mt-2 flex items-end justify-between">
+                        <div>
+                          <div class="text-2xl font-black">68%</div>
+                          <div class="text-xs text-white/55">Fighter A</div>
+                        </div>
+                        <div class="text-right">
+                          <div class="text-2xl font-black">32%</div>
+                          <div class="text-xs text-white/55">Fighter B</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="grid md:grid-cols-3 gap-4 mt-5">
+              <div class="rounded-3xl glass p-4 border border-white/10"><div class="text-white/50 text-sm">Subscribers</div><div class="text-3xl font-black mt-1">1,982</div></div>
+              <div class="rounded-3xl glass p-4 border border-white/10"><div class="text-white/50 text-sm">Replay Access</div><div class="text-3xl font-black mt-1">30 days</div></div>
+              <div class="rounded-3xl glass p-4 border border-white/10"><div class="text-white/50 text-sm">Live Comments</div><div class="text-3xl font-black mt-1">12.8k</div></div>
+            </div>
+          </div>
+          <div class="glass-strong rounded-[28px] p-5 md:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <div class="text-[11px] uppercase tracking-[0.22em] text-white/45">PPV access</div>
+                <h3 class="text-2xl font-black">Audience Engagement & Access</h3>
+              </div>
+              <button id="unlockPpvBtn" class="px-3 py-2 rounded-xl bg-white/8 border border-white/10 text-sm">Grant Demo Access</button>
+            </div>
+            <div class="space-y-3">
+              <div class="rounded-2xl glass p-4 border border-white/10">
+                <div class="flex justify-between"><span class="text-white/55">PPV entitlement</span><span id="ppvEntitlement" class="font-bold text-amber-300">Locked</span></div>
+              </div>
+              <div class="rounded-2xl glass p-4 border border-white/10">
+                <div class="flex justify-between"><span class="text-white/55">Payment callback</span><span class="font-bold text-emerald-300">Armed</span></div>
+                <div class="text-xs text-white/50 mt-2">Payment success updates immediately unlock the stream.</div>
+              </div>
+              <div class="rounded-2xl glass p-4 border border-white/10">
+                <div class="flex justify-between"><span class="text-white/55">Regional optimization</span><span class="font-bold">Adaptive bitrate</span></div>
+              </div>
+              <pre id="streamJson" class="rounded-[24px] bg-black/50 border border-white/10 p-4 overflow-auto max-h-[360px] text-xs leading-6 whitespace-pre-wrap"></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-purse" class="tabPane hidden fade-in">
+        <div class="grid xl:grid-cols-[1fr_1fr] gap-6">
+          <div class="glass-strong rounded-[28px] p-5 md:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <div class="text-[11px] uppercase tracking-[0.22em] text-white/45">Module 8</div>
+                <h3 class="text-2xl font-black">Smart Purse Settlement</h3>
+              </div>
+              <span class="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-emerald-300 text-xs font-bold uppercase">Auto-calculated</span>
+            </div>
+            <div id="purseCards" class="space-y-4"></div>
+            <button id="settlePurseBtn" class="mt-5 px-4 py-3 rounded-2xl bg-gradient-to-r from-etfc-gold to-yellow-500 text-black font-black">Run Settlement</button>
+          </div>
+          <div class="glass-strong rounded-[28px] p-5 md:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <div class="text-[11px] uppercase tracking-[0.22em] text-white/45">Ledger preview</div>
+                <h3 class="text-2xl font-black">Payment Breakdown</h3>
+              </div>
+              <span class="text-sm text-white/55">Immutable audit trail mock</span>
+            </div>
+            <pre id="purseJson" class="rounded-[24px] bg-black/50 border border-white/10 p-4 overflow-auto max-h-[590px] text-xs leading-6 whitespace-pre-wrap"></pre>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-payment" class="tabPane hidden fade-in">
+        <div class="grid xl:grid-cols-[0.92fr_1.08fr] gap-6">
+          <div class="glass-strong rounded-[28px] p-5 md:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <div class="text-[11px] uppercase tracking-[0.22em] text-white/45">Local Payment Hub</div>
+                <h3 class="text-2xl font-black">Ethiopian Payment Checkout</h3>
+              </div>
+              <span class="px-3 py-1 rounded-full bg-white/8 border border-white/10 text-xs text-white/65">Telebirr · CBE Birr · Awash Pro</span>
+            </div>
+            <div class="space-y-4">
+              <div class="rounded-3xl glass p-4 border border-white/10">
+                <label class="block text-sm text-white/55 mb-2">Full Name</label>
+                <input id="payerName" class="w-full rounded-2xl bg-black/40 border border-white/10 px-4 py-3 outline-none focus:border-etfc-gold/50" value="John Assefa" />
+              </div>
+              <div class="rounded-3xl glass p-4 border border-white/10">
+                <label class="block text-sm text-white/55 mb-2">Package</label>
+                <select id="paymentPackage" class="w-full rounded-2xl bg-black/40 border border-white/10 px-4 py-3 outline-none focus:border-etfc-gold/50">
+                  <option value="ppv_single">PPV Single Event - 250 ETB</option>
+                  <option value="ppv_month">Monthly Pass - 500 ETB</option>
+                  <option value="vip">VIP Upgrade - 1500 ETB</option>
+                </select>
+              </div>
+              <div class="rounded-3xl glass p-4 border border-white/10">
+                <label class="block text-sm text-white/55 mb-3">Choose Wallet / Bank</label>
+                <div id="paymentOptions" class="grid grid-cols-2 gap-3"></div>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <button id="initiatePaymentBtn" class="px-4 py-3 rounded-2xl bg-gradient-to-r from-etfc-gold to-yellow-500 text-black font-black">Pay Now</button>
+                <button id="markSuccessfulBtn" class="px-4 py-3 rounded-2xl bg-white/8 border border-white/10">Mock Success</button>
+              </div>
+              <div id="paymentStatusBox" class="rounded-3xl glass p-4 border border-white/10">
+                <div class="text-white/55 text-sm">Status</div>
+                <div id="paymentStatus" class="text-xl font-black mt-1">Awaiting checkout</div>
+              </div>
+            </div>
+          </div>
+          <div class="glass-strong rounded-[28px] p-5 md:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <div class="text-[11px] uppercase tracking-[0.22em] text-white/45">Callbacks</div>
+                <h3 class="text-2xl font-black">Payment Gateway Modal</h3>
+              </div>
+              <span class="text-sm text-white/55">Triggers PPV unlock on success</span>
+            </div>
+            <div class="rounded-[28px] border border-white/10 bg-black/55 p-5">
+              <div class="flex items-center justify-between">
+                <div>
+                  <div class="text-white/55 text-sm">Mock callback event</div>
+                  <div class="text-2xl font-black" id="gatewayTitle">telebirr / cbe birr / awash pro</div>
+                </div>
+                <div class="px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/25 text-amber-300 text-xs font-bold">PENDING</div>
+              </div>
+              <div class="mt-5 rounded-[26px] glass p-5 border border-white/10">
+                <div class="text-sm text-white/55">Backend-ready JSON</div>
+                <pre id="paymentJson" class="mt-3 text-xs leading-6 whitespace-pre-wrap"></pre>
+              </div>
+              <div class="mt-5 rounded-[26px] glass p-5 border border-white/10">
+                <div class="text-sm text-white/55">PPV access callback</div>
+                <div id="callbackStatus" class="text-lg font-black mt-1">Waiting for payment_success event</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div id="paymentModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+      <div class="w-full max-w-2xl glass-strong rounded-[30px] p-5 md:p-6 border border-white/10 shadow-soft">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="text-[11px] uppercase tracking-[0.22em] text-white/45">Payment gateway</div>
+            <h3 class="text-2xl font-black">Confirm Checkout</h3>
+          </div>
+          <button id="closePaymentModal" class="text-white/60 hover:text-white text-2xl">&times;</button>
+        </div>
+        <div class="grid md:grid-cols-[1fr_auto] gap-5 mt-5">
+          <div class="rounded-[26px] glass p-5 border border-white/10">
+            <div class="text-white/55 text-sm">Selected channel</div>
+            <div id="selectedChannel" class="text-2xl font-black mt-1">Telebirr</div>
+            <div class="mt-4 space-y-3 text-sm">
+              <div class="flex justify-between"><span>Item</span><span id="selectedItem">PPV Single Event</span></div>
+              <div class="flex justify-between"><span>Amount</span><span id="selectedAmount">250 ETB</span></div>
+              <div class="flex justify-between"><span>Reference</span><span id="paymentRef">ETFC-PPV-2026-0001</span></div>
+            </div>
+          </div>
+          <div class="rounded-[26px] bg-white p-4 flex items-center justify-center min-w-[220px]">
+            <img id="paymentQr" class="w-[210px] h-[210px] rounded-2xl" alt="Payment QR" />
+          </div>
+        </div>
+        <div class="mt-5 flex gap-3">
+          <button id="confirmGatewayPayment" class="flex-1 px-4 py-3 rounded-2xl bg-gradient-to-r from-etfc-gold to-yellow-500 text-black font-black">Confirm Payment</button>
+          <button id="cancelGatewayPayment" class="px-4 py-3 rounded-2xl bg-white/8 border border-white/10">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="snackbar" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-3 rounded-2xl bg-black/80 border border-white/10 text-sm shadow-soft"></div>
+  </div>
+
+  <script>
+    const mockDB = {
+      events: [
+        { id: 'evt-2026-05-01', name: 'Fight Night 4 · Addis Ababa', venue: 'Millennium Hall', status: 'Live', load: 78 },
+        { id: 'evt-2026-06-11', name: 'Regional Trials · Hawassa', venue: 'Hawassa Stadium', status: 'Planning', load: 35 },
+        { id: 'evt-2026-07-22', name: 'ETFC Championship Card', venue: 'Addis Arena', status: 'Pre-sale', load: 41 },
+      ],
+      fighters: [
+        { id: 'f1', name: 'Dawit Bekele', class: 'Bantamweight', city: 'Addis Ababa', glicko: 1710, status: 'cleared', striking: 72, grappling: 63, control: 69, medical: { status: 'CLEARED', neuro: 'Due in 14 days', rest: '47 days since last bout' }, record: '9-2-0' },
+        { id: 'f2', name: 'Mekdes Haile', class: 'Women’s Strawweight', city: 'Adama', glicko: 1655, status: 'review', striking: 68, grappling: 71, control: 65, medical: { status: 'AMBER', neuro: 'Renewal needed', rest: '31 days since last bout' }, record: '7-3-0' },
+        { id: 'f3', name: 'Solomon Tesfaye', class: 'Lightweight', city: 'Bahir Dar', glicko: 1738, status: 'cleared', striking: 75, grappling: 60, control: 64, medical: { status: 'CLEARED', neuro: 'Valid', rest: '62 days since last bout' }, record: '11-4-0' },
+        { id: 'f4', name: 'Alemnesh Tadesse', class: 'Featherweight', city: 'Dire Dawa', glicko: 1692, status: 'hold', striking: 74, grappling: 66, control: 70, medical: { status: 'HOLD', neuro: 'Post-fight suspension', rest: '18 days remaining' }, record: '8-1-1' },
+        { id: 'f5', name: 'Abebe Girma', class: 'Middleweight', city: 'Jimma', glicko: 1705, status: 'cleared', striking: 77, grappling: 58, control: 73, medical: { status: 'CLEARED', neuro: 'Valid', rest: '51 days since last bout' }, record: '10-3-0' },
+      ],
+      purses: [
+        { fighter: 'Abebe Girma', purse: 15000, bonus: 10000, perf: 5000, deduction: 500, total: 29500, method: 'Telebirr ******4421', status: 'Ready' },
+        { fighter: 'Solomon Tesfaye', purse: 12000, bonus: 0, perf: 0, deduction: 500, total: 11500, method: 'CBE Birr ******1180', status: 'Ready' },
+        { fighter: 'Mekdes Haile', purse: 13000, bonus: 0, perf: 0, deduction: 500, total: 12500, method: 'Awash Pro ******0933', status: 'Queued' },
+      ],
+      paymentMethods: [
+        { id: 'telebirr', label: 'Telebirr', type: 'wallet' },
+        { id: 'cbeBirr', label: 'CBE Birr', type: 'wallet' },
+        { id: 'awashPro', label: 'Awash Pro', type: 'wallet' },
+        { id: 'cbe', label: 'CBE', type: 'bank' },
+        { id: 'awashBank', label: 'Awash Bank', type: 'bank' },
+        { id: 'boa', label: 'Bank of Abyssinia', type: 'bank' },
+        { id: 'dashen', label: 'Dashen', type: 'bank' },
+      ]
+    };
+
+    const state = {
+      activeTab: 'command',
+      selectedFighter: mockDB.fighters[0],
+      queuedScore: 1,
+      online: true,
+      qrCountdown: 60,
+      ppvUnlocked: false,
+      paymentChannel: 'telebirr',
+      paymentPackage: 'ppv_single',
+      currentEvent: mockDB.events[0].id,
+      round: 2,
+      activityCount: 0,
+      scanned: 3842,
+      cleared: 4,
+      liveJudges: 3,
+      ppvAccess: 981,
+      matchCard: [null, null, null],
+    };
+
+    const el = (id) => document.getElementById(id);
+
+    const api = {
+      async getCommandCenter() {
+        return new Promise(resolve => setTimeout(() => resolve({
+          eventId: state.currentEvent,
+          operationalKpis: {
+            fightersCheckedIn: 12,
+            ticketsScanned: state.scanned,
+            medicalFlags: 2,
+            activeBouts: '3 / 8',
+            purseStatus: 'Settled / Pending',
+            regionalNodes: 12
+          },
+          activity: []
+        }), 180));
+      },
+      async getMedicalVault() {
+        return new Promise(resolve => setTimeout(() => resolve({
+          fighter: state.selectedFighter,
+          records: mockDB.fighters.map(f => ({
+            id: f.id, name: f.name, class: f.class, status: f.medical.status, medical: f.medical, glicko: f.glicko, record: f.record
+          }))
+        }), 220));
+      },
+      async getScoringPayload() {
+        return {
+          boutId: 'BOUT-3',
+          judgeId: 'JUDGE-02',
+          round: state.round,
+          scores: {
+            fighterA: { striking: +el('A_striking').textContent, grappling: +el('A_grappling').textContent, control: +el('A_control').textContent },
+            fighterB: { striking: +el('B_striking').textContent, grappling: +el('B_grappling').textContent, control: +el('B_control').textContent }
+          },
+          latency: Number((Math.random() * 0.4 + 0.18).toFixed(2)) + 's',
+          submittedAt: new Date().toISOString(),
+          encrypted: true
+        };
+      },
+      async postPayment(payload) {
+        return new Promise(resolve => setTimeout(() => resolve({
+          success: true,
+          gateway: payload.method,
+          reference: `ETFC-PAY-${Date.now().toString().slice(-8)}`,
+          unlockPPV: true
+        }), 700));
+      }
+    };
+
+    function showSnackbar(message) {
+      const bar = el('snackbar');
+      bar.textContent = message;
+      bar.classList.remove('hidden');
+      clearTimeout(window.__snack);
+      window.__snack = setTimeout(() => bar.classList.add('hidden'), 2400);
+    }
+
+    function setStatus(text, color='emerald') {
+      el('systemStatus').textContent = text;
+      const dot = document.querySelector('#systemStatus').previousElementSibling;
+      dot.className = `w-2.5 h-2.5 rounded-full ${color === 'emerald' ? 'bg-emerald-400' : color === 'amber' ? 'bg-amber-400' : 'bg-red-400'} animate-pulse`;
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      document.querySelectorAll('.navTab').forEach(btn => btn.classList.toggle('tab-active', btn.dataset.tab === tab));
+      document.querySelectorAll('.tabPane').forEach(p => p.classList.add('hidden'));
+      el(`tab-${tab}`).classList.remove('hidden');
+      el(`tab-${tab}`).classList.add('fade-in');
+      showSnackbar(`${tab.replace(/^\w/, c => c.toUpperCase())} module opened`);
+      document.querySelector(`#tab-${tab}`).scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function updateKpis() {
+      el('ticketsScanned').textContent = state.scanned.toLocaleString();
+      el('ticketsScannedLarge').textContent = state.scanned.toLocaleString();
+      el('clearedFighters').textContent = state.cleared;
+      el('liveJudges').textContent = state.liveJudges;
+      el('ppvAccessCount').textContent = state.ppvAccess.toLocaleString();
+      el('queuedActions').textContent = state.online ? '0' : '2';
+      el('cacheAge').textContent = state.online ? 'Fresh' : '11 min';
+    }
+
+    function renderEvents() {
+      const sel = el('eventSelect');
+      sel.innerHTML = mockDB.events.map(evt => `<option value="${evt.id}">${evt.name}</option>`).join('');
+      sel.value = state.currentEvent;
+    }
+
+    function renderActivityFeed() {
+      const feed = el('activityFeed');
+      const items = [
+        { tone: 'emerald', title: 'Gate 3 — Ticket accepted', time: '14:32:07', meta: 'Section B' },
+        { tone: 'gold', title: 'Judge Tablet 2 — score submitted', time: '14:29:44', meta: 'Bout 3' },
+        { tone: 'crimson', title: 'Medical hold applied', time: '14:21:18', meta: state.selectedFighter.name },
+        { tone: 'sky', title: 'PPV callback success', time: '14:16:52', meta: 'Access granted' },
+      ];
+      feed.innerHTML = items.map(i => `
+        <div class="flex gap-3 p-3 rounded-2xl bg-black/30 border border-white/8">
+          <div class="w-2 h-2 rounded-full mt-2 ${i.tone === 'emerald' ? 'bg-emerald-400' : i.tone === 'gold' ? 'bg-etfc-gold' : i.tone === 'crimson' ? 'bg-etfc-crimson' : 'bg-sky-400'}"></div>
+          <div>
+            <div class="text-sm font-semibold">${i.title}</div>
+            <div class="text-xs text-white/45">${i.time} · ${i.meta}</div>
+          </div>
+        </div>`).join('');
+    }
+
+    function renderMedical() {
+      const f = state.selectedFighter;
+      el('fighterName').textContent = f.name;
+      el('fighterMeta').textContent = `${f.class} · Age ${f.id === 'f1' ? '24' : f.id === 'f2' ? '26' : f.id === 'f3' ? '29' : f.id === 'f4' ? '22' : '27'} · ${f.city}`;
+      el('historyTimeline').innerHTML = [
+        ['Win', 'emerald'], ['Loss', 'crimson'], ['Win', 'emerald'], ['No Contest', 'amber'], ['Win', 'emerald']
+      ].map((h, idx) => `
+        <div class="min-w-[120px] rounded-2xl p-3 border border-white/10 bg-white/5">
+          <div class="text-xs text-white/50">Bout ${idx + 1}</div>
+          <div class="mt-2 font-bold">${h[0]}</div>
+          <div class="mt-2 inline-flex px-2 py-1 rounded-full text-[11px] uppercase tracking-[0.18em] ${h[1]==='emerald'?'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25':h[1]==='crimson'?'bg-rose-500/15 text-rose-300 border border-rose-500/25':'bg-amber-500/15 text-amber-300 border border-amber-500/25'}">${h[0]}</div>
+        </div>
+      `).join('');
+      el('medicalJson').textContent = JSON.stringify({
+        fighter: {
+          id: f.id,
+          name: f.name,
+          class: f.class,
+          status: f.medical.status,
+          medicalClearance: f.medical,
+          profile: {
+            glicko2: f.glicko,
+            record: f.record,
+            location: f.city,
+            access: 'fighter-own-record',
+            lastUpdated: new Date().toISOString()
+          }
+        },
+        backendContract: {
+          method: 'GET',
+          endpoint: `/api/medical/${f.id}`,
+          responseShape: {
+            fighter: '{...}',
+            documents: ['cbc', 'hiv', 'eye-exam', 'neuro-screen'],
+            suspensions: [],
+            auditTrail: []
+          }
+        }
+      }, null, 2);
+    }
+
+    function roundDecision() {
+      const A = +el('A_striking').textContent + +el('A_grappling').textContent + +el('A_control').textContent;
+      const B = +el('B_striking').textContent + +el('B_grappling').textContent + +el('B_control').textContent;
+      el('roundDecision').textContent = A >= B ? '10-9 to Fighter A' : '10-9 to Fighter B';
+      el('latencyDisplay').textContent = `${(Math.random() * 0.5 + 0.2).toFixed(2)}s`;
+      el('scoreJson').textContent = JSON.stringify({
+        module: 'Digital Scoring',
+        eventId: state.currentEvent,
+        boutId: 'BOUT-3',
+        judgeId: 'JUDGE-02',
+        latencySimulationSeconds: el('latencyDisplay').textContent,
+        round: state.round,
+        roundDecision: el('roundDecision').textContent,
+        scores: {
+          fighterA: { striking: +el('A_striking').textContent, grappling: +el('A_grappling').textContent, control: +el('A_control').textContent },
+          fighterB: { striking: +el('B_striking').textContent, grappling: +el('B_grappling').textContent, control: +el('B_control').textContent }
+        },
+        serviceLayer: {
+          submit: 'POST /api/scoring/submit',
+          auth: 'event-day PIN',
+          transport: 'HTTPS + AES-256 payload wrapper'
+        }
+      }, null, 2);
+    }
+
+    function renderPool() {
+      const pool = el('fighterPool');
+      pool.innerHTML = mockDB.fighters.map(f => `
+        <div draggable="true" data-id="${f.id}" class="fighterCard rounded-2xl bg-black/30 border border-white/10 p-3 cursor-grab active:cursor-grabbing">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="font-bold">${f.name}</div>
+              <div class="text-xs text-white/50">${f.class} · Glicko ${f.glicko}</div>
+            </div>
+            <span class="text-xs px-2 py-1 rounded-full ${f.status === 'cleared' ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25' : f.status === 'review' ? 'bg-amber-500/15 text-amber-300 border border-amber-500/25' : 'bg-rose-500/15 text-rose-300 border border-rose-500/25'}">${f.status}</span>
+          </div>
+        </div>
+      `).join('');
+      document.querySelectorAll('.fighterCard').forEach(card => {
+        card.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', card.dataset.id));
+      });
+    }
+
+    function renderBoutSlots() {
+      const slots = el('boutSlots');
+      slots.innerHTML = Array.from({ length: 3 }).map((_, idx) => {
+        const left = state.matchCard[idx]?.left || 'Drop Fighter A';
+        const right = state.matchCard[idx]?.right || 'Drop Fighter B';
+        return `
+          <div class="rounded-2xl bg-black/30 border border-white/10 p-3">
+            <div class="flex items-center justify-between mb-2">
+              <div class="font-bold">Bout ${idx + 1}</div>
+              <div class="text-xs text-white/45">Drag & drop pairing</div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div data-slot="${idx}" data-side="left" class="boutDrop min-h-[78px] rounded-2xl border border-dashed border-white/15 bg-white/5 p-3 text-sm text-white/55 flex items-center justify-center text-center">${left}</div>
+              <div data-slot="${idx}" data-side="right" class="boutDrop min-h-[78px] rounded-2xl border border-dashed border-white/15 bg-white/5 p-3 text-sm text-white/55 flex items-center justify-center text-center">${right}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.querySelectorAll('.boutDrop').forEach(drop => {
+        drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('border-etfc-gold/60', 'bg-etfc-gold/10'); });
+        drop.addEventListener('dragleave', () => drop.classList.remove('border-etfc-gold/60', 'bg-etfc-gold/10'));
+        drop.addEventListener('drop', e => {
+          e.preventDefault();
+          drop.classList.remove('border-etfc-gold/60', 'bg-etfc-gold/10');
+          const id = e.dataTransfer.getData('text/plain');
+          const fighter = mockDB.fighters.find(f => f.id === id);
+          const idx = +drop.dataset.slot;
+          const side = drop.dataset.side;
+          if (!state.matchCard[idx]) state.matchCard[idx] = {};
+          state.matchCard[idx][side] = fighter.name;
+          if (state.matchCard[idx].left && state.matchCard[idx].right) {
+            showSnackbar(`Bout ${idx + 1} paired: ${state.matchCard[idx].left} vs ${state.matchCard[idx].right}`);
+          }
+          renderBoutSlots();
+          renderSuggestions();
+        });
+      });
+    }
+
+    function renderSuggestions() {
+      const suggestions = [
+        { a: mockDB.fighters[4], b: mockDB.fighters[2], score: 93, reason: 'Balanced styles, comparable experience, strong broadcast narrative.', risk: 'Low risk' },
+        { a: mockDB.fighters[0], b: mockDB.fighters[1], score: 86, reason: 'Striker vs grappler with tight competitive balance.', risk: 'Green safety' },
+        { a: mockDB.fighters[3], b: mockDB.fighters[4], score: 74, reason: 'Marketable regional matchup, but medical hold requires review.', risk: 'Manual review' },
+      ];
+      el('matchSuggestions').innerHTML = suggestions.map((s, idx) => `
+        <div class="rounded-3xl ${idx === 0 ? 'bg-gradient-to-r from-etfc-gold/10 to-white/5 border-etfc-gold/20' : 'bg-black/30 border-white/10'} border p-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="font-black text-lg">${s.a.name} vs ${s.b.name}</div>
+              <div class="text-xs text-white/50">${s.a.class} · ${s.score}% compatibility</div>
+            </div>
+            <div class="px-3 py-1 rounded-full ${idx===0 ? 'bg-etfc-gold/15 text-etfc-gold border border-etfc-gold/25' : 'bg-white/8 text-white/70 border border-white/10'} text-xs font-bold uppercase">${idx===0?'Recommended':s.risk}</div>
+          </div>
+          <div class="mt-3 text-sm text-white/70">${s.reason}</div>
+          <div class="mt-4 flex gap-2">
+            <button class="pairBtn px-3 py-2 rounded-xl bg-white/8 border border-white/10" data-a="${s.a.name}" data-b="${s.b.name}">Accept Match</button>
+            <button class="pairBtn px-3 py-2 rounded-xl bg-white/8 border border-white/10" data-a="${s.b.name}" data-b="${s.a.name}">Swap Order</button>
+          </div>
+        </div>
+      `).join('');
+      el('matchJson').textContent = JSON.stringify({
+        endpoint: '/api/matches/suggestions?weightClass=middleweight',
+        backendPayload: {
+          weightClass: 'middleweight',
+          clearedOnly: true,
+          glicko2Range: [1600, 1750],
+          output: [
+            { fighterA: 'Abebe Girma', fighterB: 'Solomon Tesfaye', score: 86 },
+            { fighterA: 'Dawit Bekele', fighterB: 'Mekdes Haile', score: 79 }
+          ]
+        }
+      }, null, 2);
+
+      document.querySelectorAll('.pairBtn').forEach(btn => btn.addEventListener('click', () => {
+        showSnackbar(`Bout confirmed: ${btn.dataset.a} vs ${btn.dataset.b}`);
+      }));
+    }
+
+    function makeQr(text) {
+      const seed = btoa(unescape(encodeURIComponent(text))).replace(/=/g, '');
+      return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(`
+        <svg xmlns="http://www.w3.org/2000/svg" width="420" height="420" viewBox="0 0 420 420">
+          <rect width="420" height="420" fill="white"/>
+          <rect x="24" y="24" width="372" height="372" rx="28" fill="white" stroke="#111" stroke-width="8"/>
+          <g fill="#111">
+            ${Array.from(seed).slice(0, 96).map((c, i) => {
+              const n = c.charCodeAt(0);
+              const x = 48 + (i % 19) * 18;
+              const y = 48 + Math.floor(i / 19) * 18;
+              const r = (n % 3) + 4;
+              return `<rect x="${x}" y="${y}" width="${r}" height="${r}"/>`;
+            }).join('')}
+          </g>
+          <rect x="48" y="48" width="64" height="64" fill="none" stroke="#111" stroke-width="8"/>
+          <rect x="308" y="48" width="64" height="64" fill="none" stroke="#111" stroke-width="8"/>
+          <rect x="48" y="308" width="64" height="64" fill="none" stroke="#111" stroke-width="8"/>
+          <circle cx="210" cy="210" r="18" fill="#111"/>
+        </svg>`)}`
+    }
+
+    function updateQr() {
+      const url = makeQr(`${state.currentEvent}-${Date.now()}`);
+      el('ticketQr').src = url;
+      el('qrTimer').textContent = `${state.qrCountdown}s`;
+      el('qrBar').style.width = `${(state.qrCountdown / 60) * 100}%`;
+    }
+
+    function renderPaymentOptions() {
+      el('paymentOptions').innerHTML = mockDB.paymentMethods.map(m => `
+        <button class="paymentOpt rounded-2xl p-3 border text-left transition ${state.paymentChannel === m.id ? 'border-etfc-gold bg-etfc-gold/12' : 'border-white/10 bg-black/30'}" data-id="${m.id}">
+          <div class="font-bold">${m.label}</div>
+          <div class="text-xs text-white/50">${m.type}</div>
+        </button>
+      `).join('');
+      document.querySelectorAll('.paymentOpt').forEach(btn => btn.addEventListener('click', () => {
+        state.paymentChannel = btn.dataset.id;
+        renderPaymentOptions();
+        updatePaymentModal();
+      }));
+    }
+
+    function packageMeta() {
+      const map = {
+        ppv_single: { label: 'PPV Single Event', amount: 250 },
+        ppv_month: { label: 'Monthly Pass', amount: 500 },
+        vip: { label: 'VIP Upgrade', amount: 1500 },
+      };
+      return map[state.paymentPackage];
+    }
+
+    function updatePaymentModal() {
+      const p = packageMeta();
+      const channelLabel = mockDB.paymentMethods.find(m => m.id === state.paymentChannel)?.label || 'Telebirr';
+      el('selectedChannel').textContent = channelLabel;
+      el('selectedItem').textContent = p.label;
+      el('selectedAmount').textContent = `${p.amount} ETB`;
+      el('paymentRef').textContent = `ETFC-${state.paymentChannel.toUpperCase()}-${Math.floor(Math.random()*9000+1000)}`;
+      el('gatewayTitle').textContent = channelLabel.toLowerCase();
+      el('paymentQr').src = makeQr(`${state.paymentChannel}-${p.amount}-${Date.now()}`);
+      el('paymentJson').textContent = JSON.stringify({
+        request: {
+          amount: p.amount,
+          currency: 'ETB',
+          payerName: el('payerName').value,
+          channel: state.paymentChannel,
+          package: state.paymentPackage,
+          callbackUrl: '/api/payments/callback',
+          successEvent: 'payment_success'
+        },
+        responseExample: {
+          status: 'pending',
+          reference: el('paymentRef').textContent,
+          unlockPPV: false,
+          nextStep: 'await_callback'
+        }
+      }, null, 2);
+    }
+
+    function renderPurse() {
+      el('purseCards').innerHTML = mockDB.purses.map(item => `
+        <div class="rounded-3xl glass p-4 border border-white/10">
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <div class="font-black text-lg">${item.fighter}</div>
+              <div class="text-xs text-white/50 mt-1">Settled to ${item.method}</div>
+            </div>
+            <div class="px-3 py-1 rounded-full ${item.status === 'Ready' ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25' : 'bg-amber-500/15 text-amber-300 border border-amber-500/25'} text-xs font-bold">${item.status}</div>
+          </div>
+          <div class="grid grid-cols-2 md:grid-cols-5 gap-2 mt-4 text-sm">
+            <div class="rounded-2xl bg-black/30 p-3 border border-white/8"><div class="text-white/45 text-xs">Base</div><div class="font-bold">${item.purse.toLocaleString()} ETB</div></div>
+            <div class="rounded-2xl bg-black/30 p-3 border border-white/8"><div class="text-white/45 text-xs">Win Bonus</div><div class="font-bold">${item.bonus.toLocaleString()} ETB</div></div>
+            <div class="rounded-2xl bg-black/30 p-3 border border-white/8"><div class="text-white/45 text-xs">Performance</div><div class="font-bold">${item.perf.toLocaleString()} ETB</div></div>
+            <div class="rounded-2xl bg-black/30 p-3 border border-white/8"><div class="text-white/45 text-xs">Deduction</div><div class="font-bold">-${item.deduction.toLocaleString()} ETB</div></div>
+            <div class="rounded-2xl bg-gradient-to-br from-etfc-gold/15 to-etfc-crimson/10 p-3 border border-white/8"><div class="text-white/45 text-xs">Total</div><div class="font-black">${item.total.toLocaleString()} ETB</div></div>
+          </div>
+        </div>
+      `).join('');
+      el('purseJson').textContent = JSON.stringify({
+        eventId: state.currentEvent,
+        settlement: mockDB.purses.map(x => ({
+          fighter: x.fighter,
+          basePurse: x.purse,
+          winBonus: x.bonus,
+          performanceBonus: x.perf,
+          deductions: x.deduction,
+          total: x.total,
+          payoutMethod: x.method,
+          status: x.status
+        })),
+        backendEndpoints: {
+          createContract: 'POST /api/contracts/create',
+          signContract: 'POST /api/contracts/sign',
+          settle: 'POST /api/purses/settle'
+        },
+        auditTrail: ['bout_completed', 'result_confirmed', 'medical_hold_cleared', 'payment_disbursed']
+      }, null, 2);
+    }
+
+    function renderPaymentHub() {
+      renderPaymentOptions();
+      updatePaymentModal();
+      el('paymentStatus').textContent = 'Awaiting checkout';
+      el('callbackStatus').textContent = 'Waiting for payment_success event';
+      el('ppvEntitlement').textContent = state.ppvUnlocked ? 'Unlocked' : 'Locked';
+      el('ppvEntitlement').className = state.ppvUnlocked ? 'font-bold text-emerald-300' : 'font-bold text-amber-300';
+    }
+
+    async function refreshAll() {
+      updateKpis();
+      renderActivityFeed();
+      renderMedical();
+      renderPurse();
+      renderPaymentHub();
+      updateQr();
+      renderSuggestions();
+      renderPool();
+      renderBoutSlots();
+      roundDecision();
+      updatePaymentModal();
+      el('streamJson').textContent = JSON.stringify({
+        stream: {
+          package: 'PPV low-latency',
+          adaptiveBitrate: true,
+          subtitleTracks: ['Amharic', 'English'],
+          contentProtection: 'tokenized access',
+          backend: { ingest: 'AWS MediaLive', delivery: 'CDN', replayWindow: '30 days' }
+        }
+      }, null, 2);
+      el('ticketJson').textContent = JSON.stringify({
+        ticket: {
+          eventId: state.currentEvent,
+          section: 'B',
+          row: 12,
+          seat: 7,
+          qr: 'time-bound signature',
+          scanPolicy: 'single-use',
+          refreshCycleSeconds: 60
+        },
+        backendEndpoints: {
+          purchase: 'POST /api/tickets/purchase',
+          validate: 'POST /api/tickets/validate',
+          gateScan: 'POST /api/tickets/scan'
+        }
+      }, null, 2);
+    }
+
+    function openPaymentModal() {
+      el('paymentModal').classList.remove('hidden');
+      el('paymentModal').classList.add('flex');
+      updatePaymentModal();
+    }
+
+    function closePaymentModal() {
+      el('paymentModal').classList.add('hidden');
+      el('paymentModal').classList.remove('flex');
+    }
+
+    function enablePPV() {
+      state.ppvUnlocked = true;
+      state.ppvAccess += 1;
+      el('ppvEntitlement').textContent = 'Unlocked';
+      el('ppvEntitlement').className = 'font-bold text-emerald-300';
+      el('callbackStatus').textContent = 'payment_success received — PPV access enabled';
+      el('paymentStatus').textContent = 'Payment successful';
+      showSnackbar('PPV access granted');
+      updateKpis();
+    }
+
+    function registerSW() {
+      if (!('serviceWorker' in navigator)) return;
+      const sw = `
+        const CACHE = 'etfc-prototype-v1';
+        const FILES = ['.'];
+        self.addEventListener('install', e => {
+          e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+        });
+        self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+        self.addEventListener('fetch', e => {
+          e.respondWith(
+            caches.match(e.request).then(r => r || fetch(e.request).then(resp => {
+              const copy = resp.clone();
+              caches.open(CACHE).then(c => c.put(e.request, copy)).catch(()=>{});
+              return resp;
+            }).catch(() => caches.match('.')))
+          );
+        });
+      `;
+      const blob = new Blob([sw], { type: 'text/javascript' });
+      const url = URL.createObjectURL(blob);
+      navigator.serviceWorker.register(url).catch(() => {});
+    }
+
+    document.addEventListener('click', (e) => {
+      const nav = e.target.closest('.navTab');
+      if (nav) return switchTab(nav.dataset.tab);
+      const jt = e.target.closest('.jumpToModule');
+      if (jt) return switchTab(jt.dataset.target === 'command' ? 'command' : jt.dataset.target === 'medical' ? 'medical' : 'stream');
+      const mt = e.target.closest('.medicalToggle');
+      if (mt) {
+        state.selectedFighter = mockDB.fighters.find(f => f.name === mt.dataset.fighter) || mockDB.fighters[0];
+        renderMedical();
+        showSnackbar(`${state.selectedFighter.name} loaded`);
+      }
+    });
+
+    el('eventSelect').addEventListener('change', e => {
+      state.currentEvent = e.target.value;
+      showSnackbar('Event context changed');
+      refreshAll();
+    });
+
+    document.querySelectorAll('.scoreSlider').forEach(slider => slider.addEventListener('input', (e) => {
+      const row = e.target.closest('.scoreRow');
+      const fighter = row.dataset.fighter;
+      const stat = row.dataset.stat;
+      el(`${fighter}_${stat}`).textContent = e.target.value;
+      roundDecision();
+    }));
+
+    el('submitScoreBtn').addEventListener('click', async () => {
+      const payload = await api.getScoringPayload();
+      state.queuedScore += 1;
+      el('queuedPackets').textContent = `${state.queuedScore} packets`;
+      el('scoreToast').classList.remove('hidden');
+      showSnackbar('Judge score submitted');
+      setStatus('Judge submission received', 'emerald');
+      roundDecision();
+      await new Promise(r => setTimeout(r, 600));
+      el('scoreToast').classList.add('hidden');
+      el('scoreJson').textContent = JSON.stringify(payload, null, 2);
+    });
+
+    el('simulateBtn').addEventListener('click', () => {
+      state.scanned += Math.floor(Math.random() * 37 + 11);
+      state.cleared = Math.min(8, state.cleared + 1);
+      state.activityCount += 1;
+      const statuses = ['All systems nominal', 'Medical review required', 'Gate queue stable', 'PPV callback received'];
+      setStatus(statuses[state.activityCount % statuses.length], state.activityCount % 3 === 1 ? 'amber' : 'emerald');
+      updateKpis();
+      renderActivityFeed();
+      showSnackbar('Live metrics updated');
+    });
+
+    el('toggleOnline').addEventListener('click', () => {
+      state.online = !state.online;
+      el('toggleOnline').textContent = state.online ? 'Online Mode' : 'Offline Mode';
+      setStatus(state.online ? 'All modules online' : 'Offline-first mode active', state.online ? 'emerald' : 'amber');
+      updateKpis();
+      showSnackbar(state.online ? 'Back online' : 'Offline mode enabled');
+    });
+
+    el('generateMatches').addEventListener('click', () => {
+      renderSuggestions();
+      showSnackbar('AI suggestions refreshed');
+    });
+    el('clearMatches').addEventListener('click', () => {
+      state.matchCard = [null, null, null];
+      renderBoutSlots();
+      showSnackbar('Bout card reset');
+    });
+
+    el('scanTicketBtn').addEventListener('click', () => {
+      state.scanned += Math.floor(Math.random()*18 + 4);
+      updateKpis();
+      showSnackbar('Ticket validated');
+      el('ticketJson').textContent = JSON.stringify({
+        scan: {
+          result: 'valid',
+          eventId: state.currentEvent,
+          gate: 'Gate 3',
+          scannedCount: state.scanned,
+          audit: ['ticket_not_reused', 'qr_within_window', 'seat_reserved']
+        }
+      }, null, 2);
+    });
+    el('regenQrBtn').addEventListener('click', () => {
+      state.qrCountdown = 60;
+      updateQr();
+      showSnackbar('QR regenerated');
+    });
+
+    el('unlockPpvBtn').addEventListener('click', () => {
+      state.ppvUnlocked = true;
+      renderPaymentHub();
+      showSnackbar('PPV demo access granted');
+    });
+
+    el('openPaymentBtn').addEventListener('click', openPaymentModal);
+    el('closePaymentModal').addEventListener('click', closePaymentModal);
+    el('cancelGatewayPayment').addEventListener('click', closePaymentModal);
+
+    el('initiatePaymentBtn').addEventListener('click', () => {
+      state.paymentPackage = el('paymentPackage').value;
+      updatePaymentModal();
+      openPaymentModal();
+    });
+    el('markSuccessfulBtn').addEventListener('click', () => {
+      state.paymentPackage = el('paymentPackage').value;
+      updatePaymentModal();
+      openPaymentModal();
+      setTimeout(() => {
+        enablePPV();
+        closePaymentModal();
+      }, 900);
+    });
+    el('confirmGatewayPayment').addEventListener('click', async () => {
+      const p = packageMeta();
+      el('paymentStatus').textContent = 'Processing payment...';
+      const res = await api.postPayment({
+        method: state.paymentChannel,
+        amount: p.amount,
+        package: state.paymentPackage,
+      });
+      el('paymentStatus').textContent = 'Payment successful';
+      el('callbackStatus').textContent = `payment_success · reference ${res.reference}`;
+      state.paymentRef = res.reference;
+      enablePPV();
+      closePaymentModal();
+      renderPaymentHub();
+    });
+
+    el('settlePurseBtn').addEventListener('click', () => {
+      showSnackbar('Purse settlement executed');
+      mockDB.purses[2].status = 'Ready';
+      renderPurse();
+      el('purseStatus').textContent = 'Settled / Pending';
+    });
+
+    el('refreshMedical').addEventListener('click', () => {
+      renderMedical();
+      showSnackbar('Medical profile refreshed');
+    });
+
+    el('simulateBtn').addEventListener('dblclick', () => {
+      state.scanned += 100;
+      updateKpis();
+      showSnackbar('Bulk gate scans simulated');
+    });
+
+    el('payerName').addEventListener('input', updatePaymentModal);
+    el('paymentPackage').addEventListener('change', () => {
+      state.paymentPackage = el('paymentPackage').value;
+      updatePaymentModal();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closePaymentModal();
+    });
+
+    // QR countdown loop
+    setInterval(() => {
+      state.qrCountdown -= 1;
+      if (state.qrCountdown <= 0) state.qrCountdown = 60;
+      updateQr();
+    }, 1000);
+
+    // live label updates
+    setInterval(() => {
+      el('queuedPackets').textContent = `${Math.max(1, Math.floor(Math.random()*4)+1)} packet`;
+      el('cacheAge').textContent = state.online ? 'Fresh' : `${Math.floor(Math.random()*19 + 3)} min`;
+    }, 5000);
+
+    renderEvents();
+    refreshAll();
+    registerSW();
+    setStatus('All modules online', 'emerald');
+    updateKpis();
+  </script>
+</body>
+</html>
+'''
+
+path = Path('/mnt/data/ETFC_Unified_Combat_Sports_Ecosystem_Prototype_2026.html')
+path.write_text(html, encoding='utf-8')
+print(path)
+print(f"Saved {len(html):,} characters")
